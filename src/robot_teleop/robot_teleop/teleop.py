@@ -6,122 +6,123 @@ import sys
 import select
 import termios
 import tty
+import os
+
+moveBindings = {
+    'i': ( 1,  0),
+    ',': (-1,  0),
+    'j': ( 0,  1),
+    'l': ( 0, -1),
+    'u': ( 1,  1),
+    'o': ( 1, -1),
+    'm': (-1,  1),
+    '.': (-1, -1),
+    'k': ( 0,  0),
+}
+
+speedBindings = {
+    'q': (1.1, 1.1),
+    'z': (0.9, 0.9),
+    'w': (1.1, 1.0),
+    'x': (0.9, 1.0),
+    'e': (1.0, 1.1),
+    'c': (1.0, 0.9),
+}
+
+MAX_SPEED = 1.0   # m/s
+MAX_TURN  = 2.0   # rad/s
+MIN_SPEED = 0.1
+MIN_TURN  = 0.1
 
 class RobotTeleop:
     def __init__(self):
         rclpy.init()
         self.node = rclpy.create_node('robot_teleop')
         self.publisher = self.node.create_publisher(Twist, '/cmd_vel', 10)
-        
-        self.max_linear_speed = 1.0  # m/s
-        self.max_angular_speed = 2.0  # rad/s
-        
-        self.current_linear = 0.0
-        self.current_angular = 0.0
-        
-        self.linear_step = 0.1  # increment for linear velocity
-        self.angular_step = 0.2  # increment for angular velocity
-        
+
+        self.speed = 0.5
+        self.turn  = 1.0
+
         self.print_help()
-        
+
     def print_help(self):
-        print("\n" + "="*50)
-        print("Robot Teleop Control")
+        os.system('clear')
         print("="*50)
-        print("\nLinear Velocity Control:")
-        print("  w - increase forward speed")
-        print("  s - decrease forward speed")
-        print("  x - stop (zero velocity)")
-        print(f"  Current: {self.current_linear:.2f} m/s")
-        
-        print("\nAngular Velocity Control:")
-        print("  a - increase counter-clockwise rotation")
-        print("  d - increase clockwise rotation")
-        print("  x - stop (zero velocity)")
-        print(f"  Current: {self.current_angular:.2f} rad/s")
-        
-        print("\nOther:")
-        print("  space - emergency stop (all zeros)")
-        print("  h - show this help")
-        print("  q - quit")
-        print("="*50 + "\n")
-        
+        print("         Robot Teleop Control")
+        print("="*50)
+        print("  Moving around:")
+        print("     u    i    o")
+        print("     j    k    l")
+        print("     m    ,    .")
+        print("")
+        print("  k          : stop")
+        print("  q/z        : increase/decrease all speeds 10%")
+        print("  w/x        : increase/decrease linear speed 10%")
+        print("  e/c        : increase/decrease angular speed 10%")
+        print("  h          : show help")
+        print("  Ctrl-C     : quit")
+        print("="*50)
+        print(f"  limits:\tmax speed {MAX_SPEED:.1f}\tmax turn {MAX_TURN:.1f}")
+        print("="*50)
+        print(f"\rcurrently:\tspeed {self.speed:.2f}\tturn {self.turn:.2f}", end='', flush=True)
+
     def get_key(self):
+        fd = sys.stdin.fileno()
+        old_settings = termios.tcgetattr(fd)
         try:
-            tty.setraw(sys.stdin)
+            tty.setraw(fd)
             select.select([sys.stdin], [], [], 0)
             key = sys.stdin.read(1)
-            termios.tcsetattr(sys.stdin, termios.TCSADRAIN, termios.tcgetattr(sys.stdin))
             return key
         except:
             return None
-    
-    def send_velocity(self):
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+
+    def publish(self, linear, angular):
         twist = Twist()
-        twist.linear.x = self.current_linear
-        twist.angular.z = self.current_angular
+        twist.linear.x = linear
+        twist.angular.z = angular
         self.publisher.publish(twist)
-        print(f"[Linear: {self.current_linear:.2f} m/s | Angular: {self.current_angular:.2f} rad/s]")
-    
-    def increase_linear(self):
-        self.current_linear = min(self.max_linear_speed, self.current_linear + self.linear_step)
-        self.send_velocity()
-    
-    def decrease_linear(self):
-        self.current_linear = max(-self.max_linear_speed, self.current_linear - self.linear_step)
-        self.send_velocity()
-    
-    def increase_angular_ccw(self):
-        self.current_angular = min(self.max_angular_speed, self.current_angular + self.angular_step)
-        self.send_velocity()
-    
-    def increase_angular_cw(self):
-        self.current_angular = max(-self.max_angular_speed, self.current_angular - self.angular_step)
-        self.send_velocity()
-    
-    def emergency_stop(self):
-        self.current_linear = 0.0
-        self.current_angular = 0.0
-        self.send_velocity()
-        print("[EMERGENCY STOP]")
-    
+
     def run(self):
-        print("Ready! Click this window and press keys to control the robot.\n")
         while True:
             try:
                 key = self.get_key()
-                
+
                 if key is None:
                     continue
-                
-                if key == 'w':
-                    self.increase_linear()
-                elif key == 's':
-                    self.decrease_linear()
-                elif key == 'a':
-                    self.increase_angular_ccw()
-                elif key == 'd':
-                    self.increase_angular_cw()
-                elif key == 'x':
-                    self.current_linear = 0.0
-                    self.current_angular = 0.0
-                    self.send_velocity()
-                elif key == ' ':
-                    self.emergency_stop()
+
+                if key in moveBindings:
+                    linear  = moveBindings[key][0] * self.speed
+                    angular = moveBindings[key][1] * self.turn
+                    self.publish(linear, angular)
+
+                elif key in speedBindings:
+                    self.speed *= speedBindings[key][0]
+                    self.turn  *= speedBindings[key][1]
+
+                    # clamp within limits
+                    self.speed = max(MIN_SPEED, min(self.speed, MAX_SPEED))
+                    self.turn  = max(MIN_TURN,  min(self.turn,  MAX_TURN))
+
+                    print(f"\rcurrently:\tspeed {self.speed:.2f}\tturn {self.turn:.2f}", end='', flush=True)
+
                 elif key == 'h':
                     self.print_help()
-                elif key == 'q':
-                    self.emergency_stop()
-                    print("Exiting...")
+
+                elif key == '\x03':  # Ctrl-C
+                    self.publish(0, 0)
+                    print("\nExiting...")
                     break
-                    
+
+                else:
+                    self.publish(0, 0)
+
             except KeyboardInterrupt:
-                self.emergency_stop()
+                self.publish(0, 0)
                 print("\nInterrupted")
                 break
-            except Exception as e:
-                print(f"Error: {e}")
-                continue
 
 def main():
     try:
