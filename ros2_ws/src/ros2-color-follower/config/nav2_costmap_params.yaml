@@ -1,0 +1,118 @@
+# Configuration des Costmaps pour la Navigation Autonome (Nav2)
+# Ce fichier définit comment le robot perçoit son environnement à courte et longue portée.
+
+# ==============================================================================
+# 1. CARTE DE COÛT LOCALE (Local Costmap)
+# Utilisée pour l'évitement d'obstacles en temps réel et la planification locale.
+# ==============================================================================
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      # Fréquence de mise à jour de la costmap (en Hz)
+      update_frequency: 5.0
+      # Fréquence de publication de la costmap pour affichage dans Rviz2
+      publish_frequency: 2.0
+      
+      # Systèmes de coordonnées de référence (Frames)
+      global_frame: odom          # Pour la costmap locale, la référence est l'odométrie
+      robot_base_frame: base_link  # Le repère physique attaché au centre du robot
+      use_sim_time: True           # Indispensable en simulation (Gazebo)
+
+      # Type de fenêtre : glissante (suit le robot en permanence)
+      rolling_window: true
+      width: 3                     # Largeur de la fenêtre locale en mètres (3m x 3m)
+      height: 3                    # Hauteur de la fenêtre locale en mètres
+      resolution: 0.05             # Résolution de la grille (taille de chaque cellule = 5cm)
+
+      # Forme du robot :
+      # Option 1 : Rayon du robot (approximation circulaire)
+      # Le châssis fait 0.3x0.3m, les roues dépassent à y = +/-0.175m (+0.02m largeur).
+      # Un rayon de 0.22m englobe parfaitement le robot avec une petite marge.
+      robot_radius: 0.22
+
+      # Option 2 : Empreinte polygonale exacte (décommenter si nécessaire)
+      # footprint: "[[-0.1, -0.195], [-0.1, 0.195], [0.2, 0.195], [0.2, -0.195]]"
+
+      # Couches (layers) utilisées pour la costmap locale
+      # La costmap locale n'utilise PAS la carte globale statique, seulement les capteurs en direct
+      plugins: ["obstacle_layer", "inflation_layer"]
+
+      # Configuration de la couche de détection d'obstacles (LiDAR)
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /scan                       # Le topic ROS2 publié par le LiDAR
+          max_obstacle_height: 2.0            # Hauteur maximale des obstacles à prendre en compte (en m)
+          clearing: True                     # Effacer les anciens obstacles s'ils ne sont plus vus
+          marking: True                      # Marquer les nouveaux obstacles détectés
+          data_type: "LaserScan"             # Type de message ROS2
+          raytrace_max_range: 3.0            # Portée pour effacer les obstacles libres (en m)
+          obstacle_max_range: 2.5            # Portée pour marquer de nouveaux obstacles (en m)
+
+      # Configuration de la couche d'inflation (marge de sécurité)
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        # Coefficient d'atténuation du coût à mesure qu'on s'éloigne de l'obstacle
+        cost_scaling_factor: 3.0
+        # Distance de sécurité minimale autour de l'obstacle (en m)
+        # Ici, 0.55m garantit que le robot (rayon 0.22m) passera à au moins 0.33m des murs
+        inflation_radius: 0.55
+
+      # Forcer la publication complète de la costmap pour simplifier le rendu
+      always_send_full_costmap: True
+
+# ==============================================================================
+# 2. CARTE DE COÛT GLOBALE (Global Costmap)
+# Utilisée pour la planification globale de la trajectoire à travers toute la carte.
+# ==============================================================================
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      # Fréquence de mise à jour plus faible car l'environnement global est plus statique
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      
+      # Systèmes de coordonnées de référence (Frames)
+      global_frame: map           # Pour la costmap globale, la référence est la carte fixe (map)
+      robot_base_frame: base_link
+      use_sim_time: True
+
+      # Géométrie du robot (doit être identique à la costmap locale)
+      robot_radius: 0.22
+      resolution: 0.05
+      
+      # Suivre les zones inconnues (non explorées par le SLAM)
+      track_unknown_space: true
+
+      # Couches (layers) utilisées pour la costmap globale
+      # Combine la carte statique du SLAM + détection dynamique par LiDAR + inflation
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+
+      # Couche de la carte statique (générée par le SLAM Toolbox)
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True
+
+      # Couche d'obstacles en direct (LiDAR) pour éviter les obstacles dynamiques sur le chemin global
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /scan
+          max_obstacle_height: 2.0
+          clearing: True
+          marking: True
+          data_type: "LaserScan"
+          raytrace_max_range: 3.0
+          obstacle_max_range: 2.5
+
+      # Couche d'inflation (identique au local pour cohérence des trajectoires)
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.55
+
+      always_send_full_costmap: True
