@@ -14,14 +14,14 @@ setup(
             'launch/rsp.launch.py' ,
             'launch/rsp_gazebo.launch.py',
             'launch/rsp_no_gui.launch.py',
-            'launch/navigation.launch.py']) ,
+            'launch/navigation.launch.py',
+            'launch/maison.launch.py' ]) ,
         ('share/' + package_name + '/description' , [
             'description/core_robot.xacro.urdf',
             'description/robot_include.xacro',
             'description/inertial.xacro',
             'description/control.xacro',
             'description/lidar.xacro',
-            'description/camera.xacro',
         ]),
         ('share/' + package_name + '/config', [
             'config/nav2_costmap_params.yaml',
@@ -34,6 +34,7 @@ setup(
         ]),
         ('share/' + package_name + '/world', [
             'world/diff_robot.world',
+            'world/maison.world',
         ])
     ],
     install_requires=['setuptools'],
@@ -49,8 +50,6 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            "image_process = diff_robot.image_processing:main",
-            "control_diff = diff_robot.control_diff:main",
             "teleop = diff_robot.teleop:main"
         ],
     },
