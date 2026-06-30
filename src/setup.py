@@ -22,6 +22,7 @@ setup(
             'description/inertial.xacro',
             'description/control.xacro',
             'description/lidar.xacro',
+            'description/imu.xacro',
         ]),
         ('share/' + package_name + '/config', [
             'config/nav2_costmap_params.yaml',
@@ -34,7 +35,6 @@ setup(
         ]),
         ('share/' + package_name + '/world', [
             'world/diff_robot.world',
-            'world/maison.world',
         ])
     ],
     install_requires=['setuptools'],
